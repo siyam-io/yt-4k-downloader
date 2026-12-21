@@ -225,21 +225,46 @@ def is_valid_url(url: str) -> bool:
     return bool(re.match(r"^https?://[^\s]+$", u, re.IGNORECASE))
 
 
+def _detect_js_runtimes() -> dict:
+    """Detect installed JS runtimes (deno/node) required by yt-dlp for YouTube challenges."""
+    runtimes: dict = {}
+    deno = shutil.which("deno")
+    if deno:
+        runtimes["deno"] = {"path": os.path.realpath(deno)}
+    node = shutil.which("node")
+    if node:
+        runtimes["node"] = {"path": os.path.realpath(node)}
+    return runtimes
+
+
+def _base_ydl_opts() -> dict:
+    opts: dict = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "extractor_retries": 3,
+        "retries": 10,
+        "fragment_retries": 10,
+        "file_access_retries": 5,
+        "remote_components": ["ejs:github"],
+    }
+    ffmpeg_path = find_ffmpeg()
+    if ffmpeg_path:
+        opts["ffmpeg_location"] = os.path.dirname(os.path.realpath(ffmpeg_path))
+    js_runtimes = _detect_js_runtimes()
+    if js_runtimes:
+        opts["js_runtimes"] = js_runtimes
+    return opts
+
+
 def fetch_video_info(url: str) -> VideoInfo:
     """Fetch metadata and available quality options for a YouTube URL."""
     url = url.strip()
     if not is_valid_url(url):
         raise ValueError("Please enter a valid http/https YouTube URL.")
 
-    ydl_opts: dict = {
-        "quiet": True,
-        "no_warnings": True,
-        "noplaylist": True,
-        "skip_download": True,
-    }
-    ffmpeg_path = find_ffmpeg()
-    if ffmpeg_path:
-        ydl_opts["ffmpeg_location"] = os.path.dirname(os.path.realpath(ffmpeg_path))
+    ydl_opts = _base_ydl_opts()
+    ydl_opts["skip_download"] = True
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -623,28 +648,58 @@ def download_video(
         else str(out_path / "%(title).180B [%(height)sp].%(ext)s")
     )
 
-    ydl_opts: dict = {
-        "format": fmt_selector,
-        "outtmpl": out_template,
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "progress_hooks": [progress_hook],
-        "postprocessor_hooks": [postprocessor_hook],
-        "concurrent_fragment_downloads": 4,
-        "retries": 5,
-        "fragment_retries": 5,
-    }
-
-    if ffmpeg_path:
-        ydl_opts["ffmpeg_location"] = os.path.dirname(os.path.realpath(ffmpeg_path))
+    ydl_opts = _base_ydl_opts()
+    ydl_opts.update(
+        {
+            "format": fmt_selector,
+            "outtmpl": out_template,
+            "progress_hooks": [progress_hook],
+            "postprocessor_hooks": [postprocessor_hook],
+            "concurrent_fragment_downloads": 4,
+        }
+    )
 
     if not quality.audio_only:
         ydl_opts["merge_output_format"] = "mp4" if format_mode == FORMAT_MODE_EDITOR else "mkv"
 
     start_time = time.time()
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
+    player_attempts: list[Optional[list[str]]] = [
+        None,               # Default yt-dlp client strategy (best quality with EJS)
+        ["android_vr"],     # Fallback if YouTube returns HTTP 403
+        ["tv", "web_safari"],
+    ]
+    info = None
+    last_err: Optional[Exception] = None
+    for idx, clients in enumerate(player_attempts):
+        if cancel_event.is_set():
+            raise DownloadCancelled("Download cancelled by user.")
+        attempt_opts = dict(ydl_opts)
+        if clients:
+            attempt_opts["extractor_args"] = {"youtube": {"player_client": clients}}
+            progress_cb(
+                ProgressUpdate(
+                    phase=f"Retrying download with alternate YouTube client ({idx}/{len(player_attempts) - 1})...",
+                    percent=0.0,
+                )
+            )
+            stream_counter["index"] = 0
+            stream_counter["last_file"] = None
+        try:
+            with yt_dlp.YoutubeDL(attempt_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+            last_err = None
+            break
+        except DownloadCancelled:
+            raise
+        except Exception as exc:
+            last_err = exc
+            err_msg = str(exc)
+            if "403" in err_msg or "Forbidden" in err_msg:
+                continue
+            raise
+
+    if last_err is not None:
+        raise last_err
 
     if cancel_event.is_set():
         raise DownloadCancelled("Download cancelled by user.")
