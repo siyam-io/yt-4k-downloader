@@ -29,6 +29,15 @@ FORMAT_MODE_LABELS = {
 }
 LABEL_TO_FORMAT_MODE = {v: k for k, v in FORMAT_MODE_LABELS.items()}
 
+COOKIE_BROWSER_LABELS = {
+    "": "None (Public Links Only)",
+    "chrome": "Chrome",
+    "edge": "Edge",
+    "firefox": "Firefox",
+    "brave": "Brave",
+}
+LABEL_TO_COOKIE_BROWSER = {v: k for k, v in COOKIE_BROWSER_LABELS.items()}
+
 
 @dataclass(frozen=True)
 class QualityOption:
@@ -49,6 +58,7 @@ class VideoInfo:
     thumbnail_url: Optional[str]
     max_height: Optional[int]
     max_fps: Optional[int]
+    platform: str = "Web"
     qualities: list[QualityOption] = field(default_factory=list)
 
 
@@ -225,6 +235,54 @@ def is_valid_url(url: str) -> bool:
     return bool(re.match(r"^https?://[^\s]+$", u, re.IGNORECASE))
 
 
+def detect_platform(url: str) -> str:
+    """Return a friendly platform name for a supported video URL."""
+    u = url.strip().lower()
+    if any(h in u for h in ("youtube.com", "youtu.be", "music.youtube.com")):
+        return "YouTube"
+    if "instagram.com" in u or "instagr.am" in u:
+        return "Instagram"
+    if any(h in u for h in ("facebook.com", "fb.watch", "fb.com")):
+        return "Facebook"
+    if "tiktok.com" in u:
+        return "TikTok"
+    if any(h in u for h in ("twitter.com", "x.com")):
+        return "X / Twitter"
+    if "reddit.com" in u or "redd.it" in u:
+        return "Reddit"
+    if "vimeo.com" in u:
+        return "Vimeo"
+    if "pinterest." in u or "pin.it" in u:
+        return "Pinterest"
+    if "twitch.tv" in u:
+        return "Twitch"
+    if "linkedin.com" in u:
+        return "LinkedIn"
+    return "Web"
+
+
+def is_youtube_url(url: str) -> bool:
+    return detect_platform(url) == "YouTube"
+
+
+def _friendly_error_message(exc: Exception, platform: str, cookies_browser: str) -> str:
+    msg = str(exc)
+    low = msg.lower()
+    if any(k in low for k in ("login required", "sign in", "cookies", "private", "empty media response", "not available")):
+        if not cookies_browser and platform in ("Instagram", "Facebook", "TikTok", "X / Twitter", "LinkedIn"):
+            return (
+                f"{msg}\n\n"
+                f"Tip: {platform} often requires login for Reels/Posts/Stories. "
+                "Choose your browser in 'Browser Cookies' (Chrome / Edge / Firefox / Brave) and try again."
+            )
+    if "could not copy chrome cookie database" in low or "permission" in low and "cookie" in low:
+        return (
+            f"{msg}\n\n"
+            "Tip: Close the selected browser completely (or try Firefox) and retry so yt-dlp can read cookies."
+        )
+    return msg
+
+
 def _detect_js_runtimes() -> dict:
     """Detect installed JS runtimes (deno/node) required by yt-dlp for YouTube challenges."""
     runtimes: dict = {}
@@ -237,7 +295,7 @@ def _detect_js_runtimes() -> dict:
     return runtimes
 
 
-def _base_ydl_opts() -> dict:
+def _base_ydl_opts(cookies_browser: str = "") -> dict:
     opts: dict = {
         "quiet": True,
         "no_warnings": True,
@@ -254,20 +312,27 @@ def _base_ydl_opts() -> dict:
     js_runtimes = _detect_js_runtimes()
     if js_runtimes:
         opts["js_runtimes"] = js_runtimes
+    browser = (cookies_browser or "").strip().lower()
+    if browser in ("chrome", "edge", "firefox", "brave"):
+        opts["cookiesfrombrowser"] = (browser,)
     return opts
 
 
-def fetch_video_info(url: str) -> VideoInfo:
-    """Fetch metadata and available quality options for a YouTube URL."""
+def fetch_video_info(url: str, cookies_browser: str = "") -> VideoInfo:
+    """Fetch metadata and available quality options for any supported video URL."""
     url = url.strip()
     if not is_valid_url(url):
-        raise ValueError("Please enter a valid http/https YouTube URL.")
+        raise ValueError("Please enter a valid http/https video URL.")
 
-    ydl_opts = _base_ydl_opts()
+    platform = detect_platform(url)
+    ydl_opts = _base_ydl_opts(cookies_browser)
     ydl_opts["skip_download"] = True
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=False)
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as exc:
+        raise RuntimeError(_friendly_error_message(exc, platform, cookies_browser)) from exc
 
     if not info:
         raise RuntimeError("Could not retrieve video information.")
@@ -284,11 +349,12 @@ def fetch_video_info(url: str) -> VideoInfo:
     return VideoInfo(
         url=url,
         title=info.get("title") or "Untitled Video",
-        uploader=info.get("uploader") or info.get("channel") or "Unknown Channel",
+        uploader=info.get("uploader") or info.get("channel") or "Unknown Creator",
         duration=info.get("duration"),
         thumbnail_url=info.get("thumbnail"),
         max_height=max_height,
         max_fps=max_fps,
+        platform=platform,
         qualities=qualities,
     )
 
@@ -555,11 +621,14 @@ def download_video(
     output_dir: str,
     progress_cb: Callable[[ProgressUpdate], None],
     cancel_event: threading.Event,
+    cookies_browser: str = "",
 ) -> str:
     """Download the requested video/audio and return the final output file path."""
     url = url.strip()
     if not is_valid_url(url):
-        raise ValueError("Please enter a valid http/https YouTube URL.")
+        raise ValueError("Please enter a valid http/https video URL.")
+
+    platform = detect_platform(url)
 
     out_path = Path(output_dir).expanduser().resolve()
     out_path.mkdir(parents=True, exist_ok=True)
@@ -645,10 +714,10 @@ def download_video(
     out_template = (
         str(out_path / "%(title).180B [audio].%(ext)s")
         if quality.audio_only
-        else str(out_path / "%(title).180B [%(height)sp].%(ext)s")
+        else str(out_path / "%(title).180B [%(height&{}p|best)s].%(ext)s")
     )
 
-    ydl_opts = _base_ydl_opts()
+    ydl_opts = _base_ydl_opts(cookies_browser)
     ydl_opts.update(
         {
             "format": fmt_selector,
@@ -663,11 +732,15 @@ def download_video(
         ydl_opts["merge_output_format"] = "mp4" if format_mode == FORMAT_MODE_EDITOR else "mkv"
 
     start_time = time.time()
-    player_attempts: list[Optional[list[str]]] = [
-        None,               # Default yt-dlp client strategy (best quality with EJS)
-        ["android_vr"],     # Fallback if YouTube returns HTTP 403
-        ["tv", "web_safari"],
-    ]
+    if is_youtube_url(url):
+        player_attempts: list[Optional[list[str]]] = [
+            None,               # Default yt-dlp client strategy (best quality with EJS)
+            ["android_vr"],     # Fallback if YouTube returns HTTP 403
+            ["tv", "web_safari"],
+        ]
+    else:
+        player_attempts = [None]
+
     info = None
     last_err: Optional[Exception] = None
     for idx, clients in enumerate(player_attempts):
@@ -694,12 +767,12 @@ def download_video(
         except Exception as exc:
             last_err = exc
             err_msg = str(exc)
-            if "403" in err_msg or "Forbidden" in err_msg:
+            if is_youtube_url(url) and ("403" in err_msg or "Forbidden" in err_msg):
                 continue
-            raise
+            raise RuntimeError(_friendly_error_message(exc, platform, cookies_browser)) from exc
 
     if last_err is not None:
-        raise last_err
+        raise RuntimeError(_friendly_error_message(last_err, platform, cookies_browser)) from last_err
 
     if cancel_event.is_set():
         raise DownloadCancelled("Download cancelled by user.")

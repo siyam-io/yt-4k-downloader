@@ -1,11 +1,11 @@
 <div align="center">
 
-# 🎬 4K YouTube Downloader
+# 🎬 4K Video Downloader
 
-**A standalone Windows desktop app (`.exe`) built for video editors to download YouTube videos in up to 4K / 60fps — with Original lossless MKV and Editor-Friendly H.264 + AAC MP4 modes.**
+**A standalone Windows desktop app (`.exe`) built for video editors to download videos from YouTube, Instagram, Facebook, TikTok, X, and 1,000+ sites in up to 4K / 60fps — with Original lossless MKV and Editor-Friendly H.264 + AAC MP4 modes.**
 
-[![Release](https://img.shields.io/badge/Release-v1.0.1-E11D48?style=for-the-badge&logo=github)](https://github.com/siyam-io/yt-4k-downloader/releases/tag/v1.0.1)
-[![EXE Size](https://img.shields.io/badge/EXE_Size-44.95_MB-34C759?style=for-the-badge)](https://github.com/siyam-io/yt-4k-downloader/releases/download/v1.0.1/YT4KDownloader.exe)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-E11D48?style=for-the-badge&logo=github)](https://github.com/siyam-io/yt-4k-downloader/releases/tag/v1.1.0)
+[![EXE Size](https://img.shields.io/badge/EXE_Size-44.95_MB-34C759?style=for-the-badge)](https://github.com/siyam-io/yt-4k-downloader/releases/download/v1.1.0/YT4KDownloader.exe)
 [![Windows](https://img.shields.io/badge/Windows-10_%7C_11_(x64)-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/siyam-io/yt-4k-downloader/releases/latest)
 [![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org)
 [![License](https://img.shields.io/badge/License-MIT-gray?style=for-the-badge)](LICENSE)
@@ -14,9 +14,9 @@
 
 ### ⬇️ Download Latest EXE (Anyone Can Use)
 
-[![Download EXE](https://img.shields.io/badge/Download%20EXE-YT4KDownloader%20v1.0.1%20(44.95%20MB)-E11D48?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/siyam-io/yt-4k-downloader/releases/download/v1.0.1/YT4KDownloader.exe)
+[![Download EXE](https://img.shields.io/badge/Download%20EXE-YT4KDownloader%20v1.1.0%20(44.95%20MB)-E11D48?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/siyam-io/yt-4k-downloader/releases/download/v1.1.0/YT4KDownloader.exe)
 
-*Direct download from [GitHub Releases](https://github.com/siyam-io/yt-4k-downloader/releases/tag/v1.0.1) • No Python required • Built for Premiere Pro, After Effects, DaVinci Resolve & CapCut*
+*Direct download from [GitHub Releases](https://github.com/siyam-io/yt-4k-downloader/releases/tag/v1.1.0) • No Python required • Built for Premiere Pro, After Effects, DaVinci Resolve & CapCut*
 
 </div>
 
@@ -32,8 +32,14 @@ YouTube serves 4K and 1440p video in **VP9 / AV1** with **Opus** audio — forma
 
 ## ✨ Key Features
 
+- **🌐 Multi-Platform Support (1,000+ Sites)**
+  - Works with **YouTube, Instagram (Reels/Posts/Stories), Facebook, TikTok, X / Twitter, Reddit, Vimeo, Pinterest, Twitch, LinkedIn**, and more.
+  - Auto-detects the platform badge after fetching video info.
+- **🍪 Browser Cookies Support (Login-Only Videos)**
+  - Built-in **Browser Cookies** dropdown (`None`, `Chrome`, `Edge`, `Firefox`, `Brave`) so private or login-gated Instagram / Facebook / TikTok videos download smoothly.
+  - Actionable error hints if a site requires authentication or the browser cookie DB is locked.
 - **⚡ Dynamic Quality Detection (Up to 4K / 60fps)**
-  - Paste any YouTube link (or click **Paste** to auto-paste and fetch).
+  - Paste any video link (or click **Paste** to auto-paste and fetch).
   - Displays the video **thumbnail, title, channel, duration, max resolution/fps badge**, and estimated file size per quality option (`4K 2160p 60fps`, `2K 1440p`, `Full HD 1080p`, `HD 720p`, `SD 480p`, `Audio Only`).
 - **🎞️ Dual Output Format Dropdown (Built for Editors)**
   - **Original (Best Quality • Fast Merge • MKV):** Zero re-encoding, zero quality loss. Merges original VP9/AV1/H.264 video and Opus/AAC audio streams into `.mkv`.
@@ -67,7 +73,7 @@ YouTube serves 4K and 1440p video in **VP9 / AV1** with **Opus** audio — forma
 
 ## 🚀 Download & Installation
 
-1. Download **`YT4KDownloader.exe`** from the [Latest Release](https://github.com/siyam-io/yt-4k-downloader/releases/tag/v1.0.1).
+1. Download **`YT4KDownloader.exe`** from the [Latest Release](https://github.com/siyam-io/yt-4k-downloader/releases/tag/v1.1.0).
 2. Make sure **FFmpeg** is available:
    - Either install FFmpeg on your system `PATH` (e.g. `winget install Gyan.FFmpeg`), **or**
    - Place `ffmpeg.exe` (and optionally `ffprobe.exe`) in the **same folder** as `YT4KDownloader.exe`.

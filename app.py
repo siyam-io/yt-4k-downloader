@@ -15,10 +15,12 @@ import customtkinter as ctk
 from PIL import Image
 
 from downloader_core import (
+    COOKIE_BROWSER_LABELS,
     DEFAULT_QUALITIES,
     FORMAT_MODE_EDITOR,
     FORMAT_MODE_LABELS,
     FORMAT_MODE_ORIGINAL,
+    LABEL_TO_COOKIE_BROWSER,
     LABEL_TO_FORMAT_MODE,
     DownloadCancelled,
     ProgressUpdate,
@@ -31,7 +33,7 @@ from downloader_core import (
     is_valid_url,
 )
 
-APP_TITLE = "4K YouTube Downloader"
+APP_TITLE = "4K Video Downloader"
 APP_SUBTITLE = "Editing Edition"
 
 SETTINGS_DIR = Path(os.environ.get("APPDATA", Path.home())) / "YT4KDownloader"
@@ -60,6 +62,7 @@ def load_settings() -> dict:
     defaults = {
         "output_dir": default_dir,
         "format_mode": FORMAT_MODE_ORIGINAL,
+        "cookies_browser": "",
     }
     try:
         if SETTINGS_FILE.is_file():
@@ -71,12 +74,16 @@ def load_settings() -> dict:
     return defaults
 
 
-def save_settings(output_dir: str, format_mode: str) -> None:
+def save_settings(output_dir: str, format_mode: str, cookies_browser: str = "") -> None:
     try:
         SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
         SETTINGS_FILE.write_text(
             json.dumps(
-                {"output_dir": output_dir, "format_mode": format_mode},
+                {
+                    "output_dir": output_dir,
+                    "format_mode": format_mode,
+                    "cookies_browser": cookies_browser,
+                },
                 indent=2,
             ),
             encoding="utf-8",
@@ -93,8 +100,8 @@ class DownloaderApp(ctk.CTk):
         ctk.set_default_color_theme("dark-blue")
 
         self.title(f"{APP_TITLE} — {APP_SUBTITLE}")
-        self.geometry("760x660")
-        self.minsize(680, 620)
+        self.geometry("760x725")
+        self.minsize(680, 680)
         self.configure(fg_color=BG_MAIN)
 
         self.settings = load_settings()
@@ -146,7 +153,7 @@ class DownloaderApp(ctk.CTk):
 
         ctk.CTkLabel(
             title_wrap,
-            text="Download up to 4K / 60fps for Premiere Pro, DaVinci Resolve, After Effects & CapCut",
+            text="YouTube • Instagram • Facebook • TikTok • X • 1000+ sites  |  Up to 4K / 60fps for video editors",
             font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color=TEXT_MUTED,
         ).pack(anchor="w", pady=(3, 0))
@@ -167,7 +174,7 @@ class DownloaderApp(ctk.CTk):
 
         ctk.CTkLabel(
             url_card,
-            text="YouTube Video Link",
+            text="Video Link  (YouTube, Instagram, Facebook, TikTok, X, Reddit, Vimeo...)",
             font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
             text_color=TEXT_PRIMARY,
         ).pack(anchor="w", padx=16, pady=(12, 6))
@@ -179,7 +186,7 @@ class DownloaderApp(ctk.CTk):
         self.url_entry = ctk.CTkEntry(
             url_row,
             textvariable=self.url_var,
-            placeholder_text="https://www.youtube.com/watch?v=...",
+            placeholder_text="https://youtube.com/...  or  https://instagram.com/reel/...  or  https://facebook.com/...",
             height=40,
             corner_radius=10,
             fg_color=BG_INPUT,
@@ -347,6 +354,41 @@ class DownloaderApp(ctk.CTk):
         )
         self.format_hint_label.pack(anchor="w", padx=16, pady=(0, 10))
 
+        # Browser Cookies Row (for Instagram / Facebook / private videos)
+        cookie_row = ctk.CTkFrame(opts_card, fg_color="transparent")
+        cookie_row.pack(fill="x", padx=16, pady=(0, 10))
+
+        ctk.CTkLabel(
+            cookie_row,
+            text="Browser Cookies (for Instagram / Facebook login-only videos):",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=TEXT_PRIMARY,
+        ).pack(side="left", padx=(0, 10))
+
+        saved_browser = self.settings.get("cookies_browser", "")
+        if saved_browser not in COOKIE_BROWSER_LABELS:
+            saved_browser = ""
+        self.cookie_var = ctk.StringVar(value=COOKIE_BROWSER_LABELS[saved_browser])
+
+        self.cookie_menu = ctk.CTkOptionMenu(
+            cookie_row,
+            variable=self.cookie_var,
+            values=list(COOKIE_BROWSER_LABELS.values()),
+            width=210,
+            height=34,
+            corner_radius=10,
+            fg_color=BG_INPUT,
+            button_color=BTN_SECONDARY,
+            button_hover_color=BTN_SECONDARY_HOVER,
+            dropdown_fg_color=BG_CARD,
+            dropdown_hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+            dynamic_resizing=False,
+            command=self._on_cookie_changed,
+        )
+        self.cookie_menu.pack(side="right")
+
         # Save Folder Row
         ctk.CTkLabel(
             opts_card,
@@ -502,10 +544,18 @@ class DownloaderApp(ctk.CTk):
 
     # ---------------- EVENTS ----------------
 
+    def _current_cookie_browser(self) -> str:
+        return LABEL_TO_COOKIE_BROWSER.get(self.cookie_var.get(), "")
+
     def _on_format_changed(self, selected_label: str) -> None:
         mode = LABEL_TO_FORMAT_MODE.get(selected_label, FORMAT_MODE_ORIGINAL)
         self.format_hint_label.configure(text=self._get_format_hint(mode))
-        save_settings(self.path_var.get().strip(), mode)
+        save_settings(self.path_var.get().strip(), mode, self._current_cookie_browser())
+
+    def _on_cookie_changed(self, selected_label: str) -> None:
+        browser = LABEL_TO_COOKIE_BROWSER.get(selected_label, "")
+        mode = LABEL_TO_FORMAT_MODE.get(self.format_var.get(), FORMAT_MODE_ORIGINAL)
+        save_settings(self.path_var.get().strip(), mode, browser)
 
     def _on_paste_clicked(self) -> None:
         try:
@@ -525,7 +575,7 @@ class DownloaderApp(ctk.CTk):
         if chosen:
             self.path_var.set(chosen)
             mode = LABEL_TO_FORMAT_MODE.get(self.format_var.get(), FORMAT_MODE_ORIGINAL)
-            save_settings(chosen, mode)
+            save_settings(chosen, mode, self._current_cookie_browser())
 
     def _on_open_folder_clicked(self) -> None:
         target = self.path_var.get().strip()
@@ -544,9 +594,10 @@ class DownloaderApp(ctk.CTk):
 
         url = self.url_var.get().strip()
         if not is_valid_url(url):
-            messagebox.showerror("Invalid Link", "Please paste a valid YouTube video URL (starting with https://).")
+            messagebox.showerror("Invalid Link", "Please paste a valid video URL (starting with https://).")
             return
 
+        cookies_browser = self._current_cookie_browser()
         self._fetch_in_progress = True
         self.fetch_btn.configure(state="disabled", text="Fetching...")
         self.download_btn.configure(state="disabled")
@@ -555,7 +606,7 @@ class DownloaderApp(ctk.CTk):
 
         def worker() -> None:
             try:
-                info = fetch_video_info(url)
+                info = fetch_video_info(url, cookies_browser=cookies_browser)
                 self.after(0, lambda: self._on_fetch_success(info))
             except Exception as exc:
                 self.after(0, lambda e=exc: self._on_fetch_error(str(e)))
@@ -570,19 +621,19 @@ class DownloaderApp(ctk.CTk):
 
         self.video_title_label.configure(text=info.title)
         self.video_meta_label.configure(
-            text=f"Channel: {info.uploader}   •   Duration: {format_duration(info.duration)}"
+            text=f"{info.platform}   •   {info.uploader}   •   Duration: {format_duration(info.duration)}"
         )
 
         if info.max_height:
             fps_txt = f" {info.max_fps}fps" if info.max_fps else ""
             self.max_res_badge.configure(
-                text=f"Max Available: {info.max_height}p{fps_txt}",
+                text=f"{info.platform} • Max Available: {info.max_height}p{fps_txt}",
                 fg_color=SUCCESS_BG,
                 text_color=SUCCESS_FG,
             )
         else:
             self.max_res_badge.configure(
-                text="Ready to download",
+                text=f"{info.platform} • Ready to download",
                 fg_color=BG_INPUT,
                 text_color=TEXT_MUTED,
             )
@@ -630,7 +681,7 @@ class DownloaderApp(ctk.CTk):
 
         url = self.url_var.get().strip()
         if not is_valid_url(url):
-            messagebox.showerror("Invalid Link", "Please paste a valid YouTube video URL.")
+            messagebox.showerror("Invalid Link", "Please paste a valid video URL.")
             return
 
         output_dir = self.path_var.get().strip()
@@ -641,8 +692,9 @@ class DownloaderApp(ctk.CTk):
         selected_q_label = self.quality_var.get()
         quality = self.quality_map.get(selected_q_label, DEFAULT_QUALITIES[0])
         format_mode = LABEL_TO_FORMAT_MODE.get(self.format_var.get(), FORMAT_MODE_ORIGINAL)
+        cookies_browser = self._current_cookie_browser()
 
-        save_settings(output_dir, format_mode)
+        save_settings(output_dir, format_mode, cookies_browser)
 
         self._download_in_progress = True
         self._cancel_event.clear()
@@ -665,6 +717,7 @@ class DownloaderApp(ctk.CTk):
                     output_dir=output_dir,
                     progress_cb=progress_cb,
                     cancel_event=self._cancel_event,
+                    cookies_browser=cookies_browser,
                 )
                 self.after(0, lambda fp=final_path: self._on_download_success(fp))
             except DownloadCancelled:
@@ -697,6 +750,7 @@ class DownloaderApp(ctk.CTk):
         self.fetch_btn.configure(state=state)
         self.quality_menu.configure(state=state)
         self.format_menu.configure(state=state)
+        self.cookie_menu.configure(state=state)
         self.path_entry.configure(state=state)
         self.browse_btn.configure(state=state)
         self.download_btn.configure(state=state, text="Downloading..." if busy else "Download Video")
